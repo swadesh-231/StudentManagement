@@ -1,7 +1,5 @@
 package com.studentmanagement.service;
 
-import com.studentmanagement.dto.AddressRequest;
-import com.studentmanagement.dto.AddressResponse;
 import com.studentmanagement.dto.StudentRequest;
 import com.studentmanagement.dto.StudentResponse;
 
@@ -18,10 +16,4 @@ public interface StudentService {
     StudentResponse updateStudent(Long id, StudentRequest request);
 
     void deleteStudent(Long id);
-
-    AddressResponse getAddress(Long id);
-
-    AddressResponse saveAddress(Long id, AddressRequest request);
-
-    void deleteAddress(Long id);
 }
