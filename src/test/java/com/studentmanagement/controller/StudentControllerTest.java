@@ -15,10 +15,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -152,5 +157,68 @@ class StudentControllerTest {
                         .content("{not json"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Request body is missing or malformed"));
+    }
+
+    @Test
+    void updateStudent_returns200() throws Exception {
+        given(studentService.updateStudent(eq(1L), any()))
+                .willReturn(new StudentResponse(1L, "Jane Smith", "smith@example.com", ADDRESS));
+
+        mockMvc.perform(put("/api/v1/students/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Jane Smith","email":"smith@example.com","password":"newsecret1"}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Jane Smith"));
+    }
+
+    @Test
+    void updateStudent_whenMissing_returns404() throws Exception {
+        given(studentService.updateStudent(eq(99L), any())).willThrow(new ResourceNotFoundException("Student", "id", 99L));
+
+        mockMvc.perform(put("/api/v1/students/99")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Jane","email":"jane@example.com","password":"supersecret"}"""))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updateStudent_withDuplicateEmail_returns409() throws Exception {
+        given(studentService.updateStudent(eq(1L), any())).willThrow(new DuplicateEmailException("taken@example.com"));
+
+        mockMvc.perform(put("/api/v1/students/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Jane","email":"taken@example.com","password":"supersecret"}"""))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void updateStudent_withInvalidBody_returns400() throws Exception {
+        mockMvc.perform(put("/api/v1/students/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Jane","email":"bad","password":"supersecret"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.email").exists());
+
+        verifyNoInteractions(studentService);
+    }
+
+    @Test
+    void deleteStudent_returns200() throws Exception {
+        mockMvc.perform(delete("/api/v1/students/1"))
+                .andExpect(status().isOk());
+
+        verify(studentService).deleteStudent(1L);
+    }
+
+    @Test
+    void deleteStudent_whenMissing_returns404() throws Exception {
+        doThrow(new ResourceNotFoundException("Student", "id", 99L)).when(studentService).deleteStudent(99L);
+
+        mockMvc.perform(delete("/api/v1/students/99"))
+                .andExpect(status().isNotFound());
     }
 }
