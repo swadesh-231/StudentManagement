@@ -8,6 +8,8 @@ import org.mapstruct.Mapping;
 import org.mapstruct.MappingConstants;
 import org.mapstruct.MappingTarget;
 
+import java.util.List;
+
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING)
 public interface AddressMapper {
 
@@ -16,6 +18,8 @@ public interface AddressMapper {
     Address toEntity(AddressRequest request);
 
     AddressResponse toResponse(Address address);
+
+    List<AddressResponse> toResponseList(List<Address> addresses);
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "student", ignore = true)
