@@ -2,9 +2,11 @@ package com.studentmanagement.controller;
 
 import com.studentmanagement.dto.AddressResponse;
 import com.studentmanagement.dto.StudentResponse;
+import com.studentmanagement.exception.DuplicateEmailException;
 import com.studentmanagement.exception.ResourceNotFoundException;
 import com.studentmanagement.service.StudentService;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -12,8 +14,11 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -22,6 +27,9 @@ class StudentControllerTest {
 
     private static final AddressResponse ADDRESS =
             new AddressResponse(1L, "1 Main St", "Pune", "MH", "411001", "India");
+
+    private static final String ADDRESS_JSON = """
+            {"street":"1 Main St","city":"Pune","state":"MH","zipcode":"411001","country":"India"}""";
 
     @Autowired
     private MockMvc mockMvc;
@@ -68,5 +76,81 @@ class StudentControllerTest {
     void getStudentById_withNonNumericId_returns400() throws Exception {
         mockMvc.perform(get("/api/v1/students/abc"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createStudent_withAddress_returns201() throws Exception {
+        given(studentService.createStudent(any()))
+                .willReturn(new StudentResponse(1L, "Jane", "jane@example.com", ADDRESS));
+
+        mockMvc.perform(post("/api/v1/students")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Jane","email":"jane@example.com","password":"supersecret","address":%s}"""
+                                .formatted(ADDRESS_JSON)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.address.street").value("1 Main St"));
+    }
+
+    @Test
+    void createStudent_withoutAddress_returns201() throws Exception {
+        given(studentService.createStudent(any()))
+                .willReturn(new StudentResponse(2L, "John", "john@example.com", null));
+
+        mockMvc.perform(post("/api/v1/students")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"John","email":"john@example.com","password":"supersecret"}"""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.address").isEmpty());
+    }
+
+    @Test
+    void createStudent_withInvalidFields_returns400WithFieldErrors() throws Exception {
+        mockMvc.perform(post("/api/v1/students")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"","email":"not-an-email","password":"short"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Validation failed"))
+                .andExpect(jsonPath("$.errors.name").value("Name is required"))
+                .andExpect(jsonPath("$.errors.email").exists())
+                .andExpect(jsonPath("$.errors.password").value("Password must be between 8 and 64 characters"));
+
+        verifyNoInteractions(studentService);
+    }
+
+    @Test
+    void createStudent_withInvalidAddress_returns400WithNestedFieldErrors() throws Exception {
+        mockMvc.perform(post("/api/v1/students")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Jane","email":"jane@example.com","password":"supersecret",
+                                 "address":{"street":"1 Main St","city":"Pune","state":"MH","zipcode":"!!","country":"India"}}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors['address.zipcode']").exists());
+
+        verifyNoInteractions(studentService);
+    }
+
+    @Test
+    void createStudent_withDuplicateEmail_returns409() throws Exception {
+        given(studentService.createStudent(any())).willThrow(new DuplicateEmailException("jane@example.com"));
+
+        mockMvc.perform(post("/api/v1/students")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Jane","email":"jane@example.com","password":"supersecret"}"""))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void createStudent_withMalformedBody_returns400() throws Exception {
+        mockMvc.perform(post("/api/v1/students")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{not json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Request body is missing or malformed"));
     }
 }
