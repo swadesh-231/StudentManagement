@@ -1,5 +1,6 @@
 package com.studentmanagement.service;
 
+import com.studentmanagement.config.TestConfig;
 import com.studentmanagement.dto.AddressRequest;
 import com.studentmanagement.dto.StudentRequest;
 import com.studentmanagement.dto.StudentResponse;
@@ -8,8 +9,6 @@ import com.studentmanagement.entity.Student;
 import com.studentmanagement.exception.APIException;
 import com.studentmanagement.exception.DuplicateEmailException;
 import com.studentmanagement.exception.ResourceNotFoundException;
-import com.studentmanagement.mapper.AddressMapperImpl;
-import com.studentmanagement.mapper.StudentMapperImpl;
 import com.studentmanagement.repository.StudentRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +25,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-@SpringJUnitConfig({StudentService.class, StudentMapperImpl.class, AddressMapperImpl.class})
+@SpringJUnitConfig({StudentService.class, TestConfig.class})
 class StudentServiceTest {
 
     @Autowired
@@ -52,8 +51,6 @@ class StudentServiceTest {
     private static AddressRequest addressRequest() {
         return new AddressRequest("  1 Main St ", " Pune", "MH ", " 411001 ", "India");
     }
-
-    // ---- read ----
 
     @Test
     void getAllStudents_mapsEntitiesWithAndWithoutAddress() {
@@ -94,8 +91,6 @@ class StudentServiceTest {
         assertThatThrownBy(() -> studentService.getStudentById(null)).isInstanceOf(APIException.class);
     }
 
-    // ---- create ----
-
     @Test
     void createStudent_normalizesNameEmailAndAddress() {
         given(studentRepository.existsByEmail("jane@example.com")).willReturn(false);
@@ -130,8 +125,6 @@ class StudentServiceTest {
 
         verify(studentRepository, never()).save(any());
     }
-
-    // ---- update / delete ----
 
     @Test
     void updateStudent_mutatesEntityAndKeepsAddress() {
@@ -186,8 +179,6 @@ class StudentServiceTest {
 
         verify(studentRepository, never()).delete(any());
     }
-
-    // ---- address ----
 
     @Test
     void getStudentAddress_returnsAddress() {

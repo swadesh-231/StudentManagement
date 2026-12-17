@@ -1,5 +1,6 @@
 package com.studentmanagement.mapper;
 
+import com.studentmanagement.config.TestConfig;
 import com.studentmanagement.dto.AddressRequest;
 import com.studentmanagement.dto.StudentRequest;
 import com.studentmanagement.dto.StudentResponse;
@@ -11,7 +12,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringJUnitConfig({StudentMapperImpl.class, AddressMapperImpl.class})
+@SpringJUnitConfig(TestConfig.class)
 class StudentMapperTest {
 
     @Autowired
