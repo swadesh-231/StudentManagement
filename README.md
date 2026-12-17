@@ -61,6 +61,8 @@ Make sure `DB_URL` is available in the environment or in `.env` when running the
 ./gradlew test
 ```
 
+Tests run on an in-memory H2 database (profile `test`, `src/test/resources/application-test.yml`), so neither PostgreSQL nor `DB_URL` is needed.
+
 ## API Reference
 
 Everything lives under `/api/v1/students`; a student's address is a sub-resource.

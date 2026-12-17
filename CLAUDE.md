@@ -21,7 +21,7 @@ There is no linter or formatter configured.
 
 - The only required setting is `DB_URL`, a full PostgreSQL JDBC URL that includes the user and password (`application.yaml` maps it to `spring.datasource.url`).
 - `.env` is loaded by `EnvConfig.load()`, which is called from `main()` **before** Spring starts. It copies `.env` entries into system properties unless an env var or system property with that name already exists.
-- Because the `.env` loading happens in `main()`, `@SpringBootTest` tests do **not** pick up `.env`. Export `DB_URL` in the shell (and have PostgreSQL running) or the context will fail to load.
+- Tests that touch the database (`@SpringBootTest`, `@DataJpaTest`) use `@ActiveProfiles("test")`, which loads `src/test/resources/application-test.yml` and runs on in-memory H2 in PostgreSQL mode. `./gradlew test` needs no `DB_URL` and no PostgreSQL.
 - `spring.jpa.hibernate.ddl-auto: create-drop`: the schema is rebuilt on each start and all data is dropped on shutdown. There are no migrations.
 
 ## Architecture
