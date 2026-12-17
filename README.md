@@ -175,7 +175,7 @@ src/main/java/com/studentmanagement/
 ├── StudentManagementApplication.java   # Entry point; loads .env before starting Spring
 ├── config/          EnvConfig.java      # .env loading via java-dotenv
 ├── controller/      StudentController.java
-├── service/         StudentService (interface) and impl/ implementations
+├── service/         StudentService.java
 ├── repository/      StudentRepository.java
 ├── entity/          Student.java, Address.java
 ├── dto/             StudentRequest/Response, AddressRequest/Response, ApiResponse

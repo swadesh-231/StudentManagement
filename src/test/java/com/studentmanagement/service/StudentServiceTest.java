@@ -1,4 +1,4 @@
-package com.studentmanagement.service.impl;
+package com.studentmanagement.service;
 
 import com.studentmanagement.dto.AddressRequest;
 import com.studentmanagement.dto.StudentRequest;
@@ -26,11 +26,11 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-@SpringJUnitConfig({StudentServiceImpl.class, StudentMapperImpl.class, AddressMapperImpl.class})
-class StudentServiceImplTest {
+@SpringJUnitConfig({StudentService.class, StudentMapperImpl.class, AddressMapperImpl.class})
+class StudentServiceTest {
 
     @Autowired
-    private StudentServiceImpl studentService;
+    private StudentService studentService;
 
     @MockitoBean
     private StudentRepository studentRepository;
