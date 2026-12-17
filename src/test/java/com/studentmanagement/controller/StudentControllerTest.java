@@ -1,19 +1,21 @@
 package com.studentmanagement.controller;
 
-import com.studentmanagement.dto.AddressResponse;
-import com.studentmanagement.dto.StudentResponse;
 import com.studentmanagement.exception.DuplicateEmailException;
 import com.studentmanagement.exception.ResourceNotFoundException;
 import com.studentmanagement.service.StudentService;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.util.List;
 
+import static com.studentmanagement.fixtures.AddressTestData.anAddress;
+import static com.studentmanagement.fixtures.StudentTestData.aStudent;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -30,11 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(StudentController.class)
 class StudentControllerTest {
 
-    private static final AddressResponse ADDRESS =
-            new AddressResponse(1L, "1 Main St", "Pune", "MH", "411001", "India");
-
-    private static final String ADDRESS_JSON = """
-            {"street":"1 Main St","city":"Pune","state":"MH","zipcode":"411001","country":"India"}""";
+    private static final String BASE = "/api/v1/students";
 
     @Autowired
     private MockMvc mockMvc;
@@ -42,13 +40,21 @@ class StudentControllerTest {
     @MockitoBean
     private StudentService studentService;
 
-    @Test
-    void getAllStudents_returnsStudentsWithAddress() throws Exception {
-        given(studentService.getAllStudents()).willReturn(List.of(
-                new StudentResponse(1L, "Jane", "jane@example.com", ADDRESS),
-                new StudentResponse(2L, "John", "john@example.com", null)));
+    private ResultActions send(MockHttpServletRequestBuilder request) throws Exception {
+        return mockMvc.perform(request);
+    }
 
-        mockMvc.perform(get("/api/v1/students"))
+    private ResultActions send(MockHttpServletRequestBuilder request, String json) throws Exception {
+        return mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Test
+    void getAllStudents_returnsStudentsWithAndWithoutAddress() throws Exception {
+        given(studentService.getAllStudents()).willReturn(List.of(
+                aStudent().withAddress(anAddress()).response(),
+                aStudent().withId(2L).response()));
+
+        send(get(BASE))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].address.city").value("Pune"))
@@ -57,13 +63,12 @@ class StudentControllerTest {
 
     @Test
     void getStudentById_returnsStudentWithAddress() throws Exception {
-        given(studentService.getStudentById(1L))
-                .willReturn(new StudentResponse(1L, "Jane", "jane@example.com", ADDRESS));
+        given(studentService.getStudentById(1L)).willReturn(aStudent().withAddress(anAddress()).response());
 
-        mockMvc.perform(get("/api/v1/students/1"))
+        send(get(BASE + "/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.email").value("jane@example.com"))
+                .andExpect(jsonPath("$.email").value("jane.doe@example.com"))
                 .andExpect(jsonPath("$.address.zipcode").value("411001"))
                 .andExpect(jsonPath("$.password").doesNotExist());
     }
@@ -72,27 +77,21 @@ class StudentControllerTest {
     void getStudentById_whenMissing_returns404() throws Exception {
         given(studentService.getStudentById(99L)).willThrow(new ResourceNotFoundException("Student", "id", 99L));
 
-        mockMvc.perform(get("/api/v1/students/99"))
+        send(get(BASE + "/99"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Student not found with id: 99"));
     }
 
     @Test
     void getStudentById_withNonNumericId_returns400() throws Exception {
-        mockMvc.perform(get("/api/v1/students/abc"))
-                .andExpect(status().isBadRequest());
+        send(get(BASE + "/abc")).andExpect(status().isBadRequest());
     }
 
     @Test
     void createStudent_withAddress_returns201() throws Exception {
-        given(studentService.createStudent(any()))
-                .willReturn(new StudentResponse(1L, "Jane", "jane@example.com", ADDRESS));
+        given(studentService.createStudent(any())).willReturn(aStudent().withAddress(anAddress()).response());
 
-        mockMvc.perform(post("/api/v1/students")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"Jane","email":"jane@example.com","password":"supersecret","address":%s}"""
-                                .formatted(ADDRESS_JSON)))
+        send(post(BASE), aStudent().withAddress(anAddress()).json())
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.address.street").value("1 Main St"));
@@ -100,23 +99,16 @@ class StudentControllerTest {
 
     @Test
     void createStudent_withoutAddress_returns201() throws Exception {
-        given(studentService.createStudent(any()))
-                .willReturn(new StudentResponse(2L, "John", "john@example.com", null));
+        given(studentService.createStudent(any())).willReturn(aStudent().response());
 
-        mockMvc.perform(post("/api/v1/students")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"John","email":"john@example.com","password":"supersecret"}"""))
+        send(post(BASE), aStudent().json())
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.address").isEmpty());
     }
 
     @Test
     void createStudent_withInvalidFields_returns400WithFieldErrors() throws Exception {
-        mockMvc.perform(post("/api/v1/students")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"","email":"not-an-email","password":"short"}"""))
+        send(post(BASE), aStudent().withName("").withEmail("not-an-email").withPassword("short").json())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Validation failed"))
                 .andExpect(jsonPath("$.errors.name").value("Name is required"))
@@ -128,11 +120,7 @@ class StudentControllerTest {
 
     @Test
     void createStudent_withInvalidAddress_returns400WithNestedFieldErrors() throws Exception {
-        mockMvc.perform(post("/api/v1/students")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"Jane","email":"jane@example.com","password":"supersecret",
-                                 "address":{"street":"1 Main St","city":"Pune","state":"MH","zipcode":"!!","country":"India"}}"""))
+        send(post(BASE), aStudent().withAddress(anAddress().withZipcode("!!")).json())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors['address.zipcode']").exists());
 
@@ -141,33 +129,23 @@ class StudentControllerTest {
 
     @Test
     void createStudent_withDuplicateEmail_returns409() throws Exception {
-        given(studentService.createStudent(any())).willThrow(new DuplicateEmailException("jane@example.com"));
+        given(studentService.createStudent(any())).willThrow(new DuplicateEmailException("jane.doe@example.com"));
 
-        mockMvc.perform(post("/api/v1/students")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"Jane","email":"jane@example.com","password":"supersecret"}"""))
-                .andExpect(status().isConflict());
+        send(post(BASE), aStudent().json()).andExpect(status().isConflict());
     }
 
     @Test
     void createStudent_withMalformedBody_returns400() throws Exception {
-        mockMvc.perform(post("/api/v1/students")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{not json"))
+        send(post(BASE), "{not json")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Request body is missing or malformed"));
     }
 
     @Test
     void updateStudent_returns200() throws Exception {
-        given(studentService.updateStudent(eq(1L), any()))
-                .willReturn(new StudentResponse(1L, "Jane Smith", "smith@example.com", ADDRESS));
+        given(studentService.updateStudent(eq(1L), any())).willReturn(aStudent().withName("Jane Smith").response());
 
-        mockMvc.perform(put("/api/v1/students/1")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"Jane Smith","email":"smith@example.com","password":"newsecret1"}"""))
+        send(put(BASE + "/1"), aStudent().withName("Jane Smith").json())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Jane Smith"));
     }
@@ -176,30 +154,19 @@ class StudentControllerTest {
     void updateStudent_whenMissing_returns404() throws Exception {
         given(studentService.updateStudent(eq(99L), any())).willThrow(new ResourceNotFoundException("Student", "id", 99L));
 
-        mockMvc.perform(put("/api/v1/students/99")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"Jane","email":"jane@example.com","password":"supersecret"}"""))
-                .andExpect(status().isNotFound());
+        send(put(BASE + "/99"), aStudent().json()).andExpect(status().isNotFound());
     }
 
     @Test
     void updateStudent_withDuplicateEmail_returns409() throws Exception {
         given(studentService.updateStudent(eq(1L), any())).willThrow(new DuplicateEmailException("taken@example.com"));
 
-        mockMvc.perform(put("/api/v1/students/1")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"Jane","email":"taken@example.com","password":"supersecret"}"""))
-                .andExpect(status().isConflict());
+        send(put(BASE + "/1"), aStudent().withEmail("taken@example.com").json()).andExpect(status().isConflict());
     }
 
     @Test
     void updateStudent_withInvalidBody_returns400() throws Exception {
-        mockMvc.perform(put("/api/v1/students/1")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"Jane","email":"bad","password":"supersecret"}"""))
+        send(put(BASE + "/1"), aStudent().withEmail("bad").json())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.email").exists());
 
@@ -208,8 +175,7 @@ class StudentControllerTest {
 
     @Test
     void deleteStudent_returns200() throws Exception {
-        mockMvc.perform(delete("/api/v1/students/1"))
-                .andExpect(status().isOk());
+        send(delete(BASE + "/1")).andExpect(status().isOk());
 
         verify(studentService).deleteStudent(1L);
     }
@@ -218,15 +184,14 @@ class StudentControllerTest {
     void deleteStudent_whenMissing_returns404() throws Exception {
         doThrow(new ResourceNotFoundException("Student", "id", 99L)).when(studentService).deleteStudent(99L);
 
-        mockMvc.perform(delete("/api/v1/students/99"))
-                .andExpect(status().isNotFound());
+        send(delete(BASE + "/99")).andExpect(status().isNotFound());
     }
 
     @Test
     void getStudentAddress_returns200() throws Exception {
-        given(studentService.getStudentAddress(1L)).willReturn(ADDRESS);
+        given(studentService.getStudentAddress(1L)).willReturn(anAddress().response());
 
-        mockMvc.perform(get("/api/v1/students/1/address"))
+        send(get(BASE + "/1/address"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.city").value("Pune"));
@@ -237,19 +202,14 @@ class StudentControllerTest {
         given(studentService.getStudentAddress(2L))
                 .willThrow(new ResourceNotFoundException("Address of student", "id", 2L));
 
-        mockMvc.perform(get("/api/v1/students/2/address"))
-                .andExpect(status().isNotFound());
+        send(get(BASE + "/2/address")).andExpect(status().isNotFound());
     }
 
     @Test
     void updateStudentAddress_returns200() throws Exception {
-        given(studentService.updateStudentAddress(eq(1L), any()))
-                .willReturn(new AddressResponse(1L, "2 High St", "Delhi", "DL", "110001", "India"));
+        given(studentService.updateStudentAddress(eq(1L), any())).willReturn(anAddress().withCity("Delhi").response());
 
-        mockMvc.perform(put("/api/v1/students/1/address")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"street":"2 High St","city":"Delhi","state":"DL","zipcode":"110001","country":"India"}"""))
+        send(put(BASE + "/1/address"), anAddress().withCity("Delhi").json())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.city").value("Delhi"));
     }
@@ -259,18 +219,12 @@ class StudentControllerTest {
         given(studentService.updateStudentAddress(eq(99L), any()))
                 .willThrow(new ResourceNotFoundException("Student", "id", 99L));
 
-        mockMvc.perform(put("/api/v1/students/99/address")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(ADDRESS_JSON))
-                .andExpect(status().isNotFound());
+        send(put(BASE + "/99/address"), anAddress().json()).andExpect(status().isNotFound());
     }
 
     @Test
     void updateStudentAddress_withInvalidBody_returns400() throws Exception {
-        mockMvc.perform(put("/api/v1/students/1/address")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"street":"","city":"Pune","state":"MH","zipcode":"411001","country":"India"}"""))
+        send(put(BASE + "/1/address"), anAddress().withStreet("").json())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.street").value("Street is required"));
 
