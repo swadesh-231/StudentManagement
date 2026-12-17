@@ -162,7 +162,7 @@ src/main/java/com/studentmanagement/
 - **Student** (`students` table): `id`, `name`, `email` (unique), `password`, `created_at`, `updated_at`, and an optional one-to-one link to an `Address`.
 - **Address** (`addresses` table): `id`, `street`, `city`, `state`, `zipcode`, `country`, and the inverse side of the one-to-one link to a `Student` (no column of its own).
 
-Addresses have their own CRUD under `/api/v1/addresses`; deleting one that a student still uses returns 409. A student's address can also be managed through `GET`, `PUT` (add or update) and `DELETE` on `/api/v1/students/{id}/address`. Removing that address, or the student, deletes the address row.
+Students (`/api/v1/students`) and addresses (`/api/v1/addresses`) each have their own separate CRUD. Deleting an address that a student still uses returns 409.
 
 ## Important Notes
 
