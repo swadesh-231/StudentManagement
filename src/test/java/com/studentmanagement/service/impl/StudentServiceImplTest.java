@@ -130,4 +130,111 @@ class StudentServiceImplTest {
 
         verify(studentRepository, never()).save(any());
     }
+
+    // ---- update / delete ----
+
+    @Test
+    void updateStudent_mutatesEntityAndKeepsAddress() {
+        Student existing = student(1L, "old@example.com", address(5L));
+        given(studentRepository.findById(1L)).willReturn(Optional.of(existing));
+        given(studentRepository.existsByEmailAndIdNot("new@example.com", 1L)).willReturn(false);
+
+        StudentResponse result = studentService.updateStudent(1L,
+                new StudentRequest(" Jane Smith ", "New@Example.com", "newsecret1", addressRequest()));
+
+        assertThat(result.name()).isEqualTo("Jane Smith");
+        assertThat(existing.getEmail()).isEqualTo("new@example.com");
+        assertThat(existing.getPassword()).isEqualTo("newsecret1");
+        assertThat(existing.getAddress().getId()).isEqualTo(5L);
+        verify(studentRepository, never()).save(any());
+    }
+
+    @Test
+    void updateStudent_withDuplicateEmail_throws() {
+        given(studentRepository.findById(1L)).willReturn(Optional.of(student(1L, "old@example.com", null)));
+        given(studentRepository.existsByEmailAndIdNot("taken@example.com", 1L)).willReturn(true);
+
+        assertThatThrownBy(() -> studentService.updateStudent(1L,
+                new StudentRequest("Jane", "taken@example.com", "supersecret", null)))
+                .isInstanceOf(DuplicateEmailException.class);
+    }
+
+    @Test
+    void updateStudent_whenMissing_throwsNotFound() {
+        given(studentRepository.findById(99L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> studentService.updateStudent(99L,
+                new StudentRequest("Jane", "jane@example.com", "supersecret", null)))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void deleteStudent_deletesFoundEntity() {
+        Student existing = student(1L, "a@example.com", address(5L));
+        given(studentRepository.findById(1L)).willReturn(Optional.of(existing));
+
+        studentService.deleteStudent(1L);
+
+        verify(studentRepository).delete(existing);
+    }
+
+    @Test
+    void deleteStudent_whenMissing_throwsNotFoundAndDeletesNothing() {
+        given(studentRepository.findById(99L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> studentService.deleteStudent(99L)).isInstanceOf(ResourceNotFoundException.class);
+
+        verify(studentRepository, never()).delete(any());
+    }
+
+    // ---- address ----
+
+    @Test
+    void getStudentAddress_returnsAddress() {
+        given(studentRepository.findById(1L)).willReturn(Optional.of(student(1L, "a@example.com", address(5L))));
+
+        assertThat(studentService.getStudentAddress(1L).city()).isEqualTo("Pune");
+    }
+
+    @Test
+    void getStudentAddress_whenStudentHasNone_throwsNotFound() {
+        given(studentRepository.findById(1L)).willReturn(Optional.of(student(1L, "a@example.com", null)));
+
+        assertThatThrownBy(() -> studentService.getStudentAddress(1L))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void updateStudentAddress_updatesExistingAddressInPlace() {
+        Address existing = address(5L);
+        given(studentRepository.findById(1L)).willReturn(Optional.of(student(1L, "a@example.com", existing)));
+
+        var result = studentService.updateStudentAddress(1L,
+                new AddressRequest(" 2 High St ", "Delhi", "DL", "110001", " India "));
+
+        assertThat(result.id()).isEqualTo(5L);
+        assertThat(existing.getStreet()).isEqualTo("2 High St");
+        assertThat(existing.getCity()).isEqualTo("Delhi");
+        assertThat(existing.getCountry()).isEqualTo("India");
+    }
+
+    @Test
+    void updateStudentAddress_whenNone_createsAndFlushes() {
+        Student existing = student(1L, "a@example.com", null);
+        given(studentRepository.findById(1L)).willReturn(Optional.of(existing));
+
+        var result = studentService.updateStudentAddress(1L, addressRequest());
+
+        assertThat(existing.getAddress()).isNotNull();
+        assertThat(result.street()).isEqualTo("1 Main St");
+        verify(studentRepository).flush();
+    }
+
+    @Test
+    void updateStudentAddress_whenStudentMissing_throwsNotFound() {
+        given(studentRepository.findById(99L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> studentService.updateStudentAddress(99L, addressRequest()))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
 }
