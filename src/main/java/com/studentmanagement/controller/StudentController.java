@@ -1,5 +1,7 @@
 package com.studentmanagement.controller;
 
+import com.studentmanagement.dto.AddressRequest;
+import com.studentmanagement.dto.AddressResponse;
 import com.studentmanagement.dto.StudentRequest;
 import com.studentmanagement.dto.StudentResponse;
 import com.studentmanagement.service.StudentService;
@@ -49,5 +51,15 @@ public class StudentController {
     public ResponseEntity<Void> deleteStudent(@PathVariable Long id) {
         studentService.deleteStudent(id);
         return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/{id}/address")
+    public ResponseEntity<AddressResponse> getStudentAddress(@PathVariable Long id) {
+        return ResponseEntity.ok(studentService.getStudentAddress(id));
+    }
+
+    @PutMapping("/{id}/address")
+    public ResponseEntity<AddressResponse> updateStudentAddress(@PathVariable Long id, @Valid @RequestBody AddressRequest request) {
+        return ResponseEntity.ok(studentService.updateStudentAddress(id, request));
     }
 }

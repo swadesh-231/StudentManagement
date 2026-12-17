@@ -1,11 +1,15 @@
 package com.studentmanagement.service.impl;
 
+import com.studentmanagement.dto.AddressRequest;
+import com.studentmanagement.dto.AddressResponse;
 import com.studentmanagement.dto.StudentRequest;
 import com.studentmanagement.dto.StudentResponse;
+import com.studentmanagement.entity.Address;
 import com.studentmanagement.entity.Student;
 import com.studentmanagement.exception.APIException;
 import com.studentmanagement.exception.DuplicateEmailException;
 import com.studentmanagement.exception.ResourceNotFoundException;
+import com.studentmanagement.mapper.AddressMapper;
 import com.studentmanagement.mapper.StudentMapper;
 import com.studentmanagement.repository.StudentRepository;
 import com.studentmanagement.service.StudentService;
@@ -23,6 +27,7 @@ public class StudentServiceImpl implements StudentService {
 
     private final StudentRepository studentRepository;
     private final StudentMapper studentMapper;
+    private final AddressMapper addressMapper;
 
     @Override
     public List<StudentResponse> getAllStudents() {
@@ -63,6 +68,29 @@ public class StudentServiceImpl implements StudentService {
         studentRepository.delete(findStudent(id));
     }
 
+    @Override
+    public AddressResponse getStudentAddress(Long id) {
+        Student student = findStudent(id);
+        if (student.getAddress() == null) {
+            throw new ResourceNotFoundException("Address of student", "id", id);
+        }
+        return addressMapper.toResponse(student.getAddress());
+    }
+
+    @Override
+    @Transactional
+    public AddressResponse updateStudentAddress(Long id, AddressRequest request) {
+        Student student = findStudent(id);
+        AddressRequest normalized = normalize(request);
+        if (student.getAddress() == null) {
+            student.setAddress(addressMapper.toEntity(normalized));
+            studentRepository.flush();
+        } else {
+            addressMapper.updateEntity(normalized, student.getAddress());
+        }
+        return addressMapper.toResponse(student.getAddress());
+    }
+
     private Student findStudent(Long id) {
         if (id == null || id <= 0) {
             throw new APIException("Student id must be a positive number");
@@ -75,6 +103,16 @@ public class StudentServiceImpl implements StudentService {
         return new StudentRequest(
                 request.name().strip(),
                 request.email().strip().toLowerCase(Locale.ROOT),
-                request.password());
+                request.password(),
+                request.address() == null ? null : normalize(request.address()));
+    }
+
+    private AddressRequest normalize(AddressRequest request) {
+        return new AddressRequest(
+                request.street().strip(),
+                request.city().strip(),
+                request.state().strip(),
+                request.zipcode().strip(),
+                request.country().strip());
     }
 }

@@ -63,7 +63,7 @@ Make sure `DB_URL` is available in the environment or in `.env` when running the
 
 ## API Reference
 
-Two separate resources: students (`/api/v1/students`) and addresses (`/api/v1/addresses`).
+Everything lives under `/api/v1/students`; a student's address is a sub-resource.
 
 ### Students
 
@@ -81,7 +81,8 @@ Two separate resources: students (`/api/v1/students`) and addresses (`/api/v1/ad
 {
   "name": "Jane Doe",
   "email": "jane.doe@example.com",
-  "password": "supersecret"
+  "password": "supersecret",
+  "address": { "street": "1 Main St", "city": "Pune", "state": "MH", "zipcode": "411001", "country": "India" }
 }
 ```
 
@@ -92,6 +93,7 @@ Validation rules:
 | `name` | Required, at most 100 characters (surrounding spaces are trimmed) |
 | `email` | Required, valid email format, at most 150 characters, must be unique (case-insensitive, stored in lowercase) |
 | `password` | Required, 8 to 64 characters |
+| `address` | Optional on create; if present, validated as in the address section |
 
 #### Response Body
 
@@ -101,7 +103,8 @@ Responses never include the password.
 {
   "id": 1,
   "name": "Jane Doe",
-  "email": "jane.doe@example.com"
+  "email": "jane.doe@example.com",
+  "address": null
 }
 ```
 
@@ -125,17 +128,14 @@ curl -X PUT http://localhost:8080/api/v1/students/1 \
 curl -X DELETE http://localhost:8080/api/v1/students/1
 ```
 
-### Addresses
+### Student address
 
 | Method | Path | Description | Success Response |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/addresses` | List all addresses | `200` with an array of addresses |
-| `GET` | `/api/v1/addresses/{id}` | Get an address by ID | `200` with an address |
-| `POST` | `/api/v1/addresses` | Create an address | `201` with the created address |
-| `PUT` | `/api/v1/addresses/{id}` | Update an address | `200` with the updated address |
-| `DELETE` | `/api/v1/addresses/{id}` | Delete an address | `200` with no body |
+| `GET` | `/api/v1/students/{id}/address` | Get a student's address | `200` with an address (`404` if the student has none) |
+| `PUT` | `/api/v1/students/{id}/address` | Set or update a student's address | `200` with the address |
 
-Request and response body:
+Address body (also accepted as the optional `address` object when creating a student, and returned as `address` in student responses, `null` when absent):
 
 ```json
 {
@@ -147,13 +147,7 @@ Request and response body:
 }
 ```
 
-Responses also include the address `id`. Validation rules: all five fields are required (surrounding spaces are trimmed); `street` at most 255 characters; `city`, `state` and `country` at most 100; `zipcode` 3 to 10 characters, letters, digits, spaces and hyphens only.
-
-```bash
-curl -X POST http://localhost:8080/api/v1/addresses \
-  -H "Content-Type: application/json" \
-  -d '{"street":"1 Main St","city":"Pune","state":"MH","zipcode":"411001","country":"India"}'
-```
+Validation rules: all five fields are required (surrounding spaces are trimmed); `street` at most 255 characters; `city`, `state` and `country` at most 100; `zipcode` 3 to 10 characters, letters, digits, spaces and hyphens only. `PUT /api/v1/students/{id}` ignores `address`; use the address endpoint to change it.
 
 ### Error Responses
 
@@ -171,8 +165,8 @@ Errors use a common shape. The `errors` field appears only for validation failur
 | Status | When |
 | --- | --- |
 | `400 Bad Request` | Validation fails, the request body is missing or malformed, a path parameter has the wrong type, or the id is not positive |
-| `404 Not Found` | No student or address exists with the given ID |
-| `409 Conflict` | The email is already used by another student, the address is still used by a student, or the request violates a database constraint |
+| `404 Not Found` | No student exists with the given ID, or the student has no address |
+| `409 Conflict` | The email is already used by another student, or the request violates a database constraint |
 
 ## Project Structure
 
@@ -180,9 +174,9 @@ Errors use a common shape. The `errors` field appears only for validation failur
 src/main/java/com/studentmanagement/
 ├── StudentManagementApplication.java   # Entry point; loads .env before starting Spring
 ├── config/          EnvConfig.java      # .env loading via java-dotenv
-├── controller/      StudentController.java, AddressController.java
-├── service/         StudentService, AddressService (interfaces) and impl/ implementations
-├── repository/      StudentRepository.java, AddressRepository.java
+├── controller/      StudentController.java
+├── service/         StudentService (interface) and impl/ implementations
+├── repository/      StudentRepository.java
 ├── entity/          Student.java, Address.java
 ├── dto/             StudentRequest/Response, AddressRequest/Response, ApiResponse
 ├── mapper/          StudentMapper, AddressMapper  (MapStruct)
@@ -194,7 +188,7 @@ src/main/java/com/studentmanagement/
 - **Student** (`students` table): `id`, `name`, `email` (unique), `password`, `created_at`, `updated_at`, and an optional one-to-one link to an `Address`.
 - **Address** (`addresses` table): `id`, `street`, `city`, `state`, `zipcode`, `country`, and the inverse side of the one-to-one link to a `Student` (no column of its own).
 
-Students and addresses each have their own separate CRUD. Neither API links a student to an address yet; the relationship exists only in the data model. Deleting an address that a student still uses returns 409.
+Addresses are managed only through their student (cascade ALL, orphan removal), so deleting a student deletes its address.
 
 ## Important Notes
 
