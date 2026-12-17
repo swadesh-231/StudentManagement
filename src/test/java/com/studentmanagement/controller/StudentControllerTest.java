@@ -221,4 +221,59 @@ class StudentControllerTest {
         mockMvc.perform(delete("/api/v1/students/99"))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void getStudentAddress_returns200() throws Exception {
+        given(studentService.getStudentAddress(1L)).willReturn(ADDRESS);
+
+        mockMvc.perform(get("/api/v1/students/1/address"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.city").value("Pune"));
+    }
+
+    @Test
+    void getStudentAddress_whenStudentHasNone_returns404() throws Exception {
+        given(studentService.getStudentAddress(2L))
+                .willThrow(new ResourceNotFoundException("Address of student", "id", 2L));
+
+        mockMvc.perform(get("/api/v1/students/2/address"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updateStudentAddress_returns200() throws Exception {
+        given(studentService.updateStudentAddress(eq(1L), any()))
+                .willReturn(new AddressResponse(1L, "2 High St", "Delhi", "DL", "110001", "India"));
+
+        mockMvc.perform(put("/api/v1/students/1/address")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"street":"2 High St","city":"Delhi","state":"DL","zipcode":"110001","country":"India"}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.city").value("Delhi"));
+    }
+
+    @Test
+    void updateStudentAddress_whenStudentMissing_returns404() throws Exception {
+        given(studentService.updateStudentAddress(eq(99L), any()))
+                .willThrow(new ResourceNotFoundException("Student", "id", 99L));
+
+        mockMvc.perform(put("/api/v1/students/99/address")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ADDRESS_JSON))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updateStudentAddress_withInvalidBody_returns400() throws Exception {
+        mockMvc.perform(put("/api/v1/students/1/address")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"street":"","city":"Pune","state":"MH","zipcode":"411001","country":"India"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.street").value("Street is required"));
+
+        verifyNoInteractions(studentService);
+    }
 }
